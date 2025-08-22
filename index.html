@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break Timer — Loud Alerts + SMS</title>
+
+<!-- PWA basics -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Break Timer">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+
+<style>
+  :root{ --bg:#0d1117; --card:#161b22; --text:#e6edf3; --muted:#9aa7b2; --warn:#e3b341; --danger:#f85149; }
+  html,body{height:100%}
+  body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Helvetica Neue,Arial}
+  .wrap{width:min(760px,94vw);margin:6vh auto;background:#161b22;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:18px 16px 14px;box-shadow:0 18px 55px rgba(0,0,0,.45)}
+  h1{font-size:20px;margin:0 0 8px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .col-1{grid-column:1 / -1}
+  .card{background:#0f1524;border-radius:14px;padding:14px 12px;border:1px solid #273148}
+  .big{font-variant-numeric:tabular-nums;letter-spacing:.5px;font-weight:700;font-size:40px;line-height:1;margin:2px 0 6px}
+  .label{color:var(--muted);font-size:12px;margin-top:2px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  button,input{font:inherit;color:var(--text)}
+  button{background:linear-gradient(180deg,#2a334b,#1a2135);border:1px solid #39456a;border-radius:12px;padding:10px 12px;cursor:pointer;transition:transform .06s ease,filter .12s ease;box-shadow:0 10px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)}
+  button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#2887ff,#1f6de0);border-color:#2f7fff}
+  button.good{background:linear-gradient(180deg,#1fae63,#10904e);border-color:#2ec37a}
+  button.danger{background:linear-gradient(180deg,#db5a5a,#c44a4a);border-color:#ff6b6b}
+  input[type="number"],input[type="tel"]{background:#101522;border:1px solid #2a3654;border-radius:10px;padding:8px 10px}
+  input[type="number"]{width:6em} input[type="tel"]{width:18em;max-width:60vw}
+  .mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,Liberation Mono,monospace}
+  .pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#101522;border:1px solid #2a3654;font-size:12px}
+  .hint{font-size:12px;color:var(--muted)}
+  .grow{flex:1}
+  .banner{grid-column:1 / -1;background:#13233a;border:1px solid #2b4876;color:#bfe1ff;padding:10px 12px;border-radius:12px;display:none}
+  .banner.warn{background:#3a2f13;border-color:#6a5518;color:#ffe29f}
+  .banner.danger{background:#3a1414;border-color:#6a1a1a;color:#ffb3b3}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Break Timer</h1>
+    <div class="sub">Loud alerts at <b>2:10</b>, <b>0:10</b>, and <b>time up</b>. On phones, it can open your SMS app with a prefilled text when you start break.</div>
+
+    <div class="grid">
+      <div id="banner" class="banner"></div>
+
+      <div class="card">
+        <div class="label">Remaining</div>
+        <div id="remain" class="big mono">10:00.0</div>
+        <div class="row">
+          <span class="pill mono" id="remain-dec">10.00 min</span>
+          <span class="pill mono" id="end-at">Ends — --:--:--</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">Started</div>
+        <div id="started-at" class="big mono">--:--:--</div>
+        <div class="row">
+          <span class="pill mono" id="elapsed">Elapsed — 00:00.0</span>
+          <span class="pill mono" id="elapsed-dec">0.00 min</span>
+        </div>
+      </div>
+
+      <div class="card col-1">
+        <div class="row">
+          <button id="start10" class="primary">Start 10 min</button>
+          <button id="start15">Start 15 min</button>
+          <div class="row">
+            <label for="customMin" class="hint">Custom</label>
+            <input id="customMin" type="number" min="1" max="120" value="10">
+            <button id="startCustom">Start</button>
+          </div>
+          <span class="grow"></span>
+          <button id="pauseBtn">Pause</button>
+          <button id="resumeBtn" class="good" disabled>Resume</button>
+          <button id="resetBtn" class="danger">Reset</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <span class="hint">Hotkeys: <b>1</b>=10m, <b>2</b>=15m, <b>P</b>=Pause/Resume, <b>R</b>=Reset</span>
+          <span class="grow"></span>
+          <label class="hint">Volume
+            <input id="vol" type="range" min="0" max="100" value="100" style="vertical-align:middle">
+          </label>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column:1 / -1">
+        <div class="label" style="margin-bottom:6px">SMS on Start (mobile only). Opens your Messages app with the text prefilled — you just tap Send.</div>
+        <div class="row">
+          <label class="hint">Send to</label>
+          <input id="smsTo" type="tel" placeholder="+15551234567">
+          <button id="smsTest">Test SMS</button>
+          <span class="hint">Toggle appears after install ➜ Home Screen.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// Register service worker (for Home Screen install/offline)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(()=>{}));
+}
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+
+  function openSMS(to, body){
+    const ua = navigator.userAgent || "";
+    const isiOS = /iPad|iPhone|iPod/.test(ua);
+    const num = encodeURIComponent((to||"").replace(/\s+/g,''));
+    const msg = encodeURIComponent(body||"");
+    if(isiOS){
+      window.location.href = num ? `sms:${num}&body=${msg}` : `sms:&body=${msg}`;
+    }else{
+      window.location.href = num ? `sms:${num}?body=${msg}` : `sms:?body=${msg}`;
+    }
+  }
+
+  // WebAudio alerts
+  let audioCtx=null, master=null;
+  function ensureAudio(){
+    if(!audioCtx){ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); master = audioCtx.createGain(); master.connect(audioCtx.destination); }
+    const v = (Number($("vol").value||100)/100); if(master) master.gain.value = Math.max(0, Math.min(1, v));
+  }
+  function tone(freq=880, ms=800, type='square'){
+    ensureAudio();
+    const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    osc.type = type; osc.frequency.value = freq; osc.connect(g); g.connect(master);
+    const now = audioCtx.currentTime;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(1.0, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (ms/1000));
+    osc.start(now); osc.stop(now + (ms/1000) + 0.02);
+  }
+  function sweep(a,b,ms=1200,type='sawtooth'){
+    ensureAudio();
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(a, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(b, audioCtx.currentTime + ms/1000);
+    o.connect(g); g.connect(master);
+    const now = audioCtx.currentTime;
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(1.0, now+0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + (ms/1000));
+    o.start(now); o.stop(now + (ms/1000) + 0.02);
+  }
+  function pattern(name){
+    if(name==='two-min'){ tone(740,180,'square'); setTimeout(()=>tone(880,220,'square'),220); if(navigator.vibrate) navigator.vibrate([120,60,120]); }
+    else if(name==='ten-sec'){ for(let i=0;i<3;i++){ setTimeout(()=>tone(1200,130,'sawtooth'), i*170); } if(navigator.vibrate) navigator.vibrate([80,40,80,40,80]); }
+    else if(name==='time-up'){ for(let i=0;i<14;i++){ setTimeout(()=>sweep(600+i*100, 1500+i*60, 120, 'square'), i*110); } if(navigator.vibrate) navigator.vibrate([300,120,300,120,600]); }
+  }
+
+  function toLocalTime(ts){ return new Date(ts).toLocaleTimeString([], {hour12:true,hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  function fmtHMS(ms){ const s=Math.max(0,ms)/1000,m=Math.floor((s%3600)/60),sec=Math.floor(s%60),d=Math.floor((s*10)%10); return `${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}.${d}`; }
+  function decMinutes(ms){ return (Math.round((ms/60000)*100)/100).toFixed(2); }
+  function banner(msg, cls=""){ const b=$("banner"); b.textContent=msg; b.className="banner"+(cls?(" "+cls):""); b.style.display="block"; clearTimeout(b._t); b._t=setTimeout(()=>b.style.display="none",7000); }
+
+  let state = { startEpochMs:null, durationMs:10*60*1000, paused:false, pausedAccumMs:0, lastPauseAt:null, firedTwoMinTen:false, firedTenSec:false, firedEnd:false };
+  let rafId=null;
+
+  function render(){
+    $("resumeBtn").disabled = !state.paused;
+    $("pauseBtn").disabled = !state.startEpochMs || state.paused;
+
+    if(!state.startEpochMs){
+      $("remain").textContent = "10:00.0"; $("remain-dec").textContent = "10.00 min"; $("started-at").textContent = "--:--:--";
+      $("elapsed").textContent = "Elapsed — 00:00.0"; $("elapsed-dec").textContent = "0.00 min"; $("end-at").textContent = "Ends — --:--:--";
+      return;
+    }
+    const now = Date.now();
+    const pausedSpent = state.paused ? (now - (state.lastPauseAt || now)) : 0;
+    const elapsed = (now - state.startEpochMs) - state.pausedAccumMs - pausedSpent;
+    const remain = Math.max(0, state.durationMs - elapsed);
+
+    $("remain").textContent = fmtHMS(remain);
+    $("remain-dec").textContent = `${decMinutes(remain)} min`;
+    $("elapsed").textContent = `Elapsed — ${fmtHMS(elapsed)}`;
+    $("elapsed-dec").textContent = `${decMinutes(elapsed)} min`;
+    $("started-at").textContent = toLocalTime(state.startEpochMs);
+    $("end-at").textContent = `Ends — ${toLocalTime(state.startEpochMs + state.durationMs + state.pausedAccumMs)}`;
+
+    if(remain <= 130000 && !state.firedTwoMinTen){ state.firedTwoMinTen=true; pattern('two-min'); banner("2:10 left on break","warn"); }
+    if(remain <= 10000 && !state.firedTenSec){ state.firedTenSec=true; pattern('ten-sec'); banner("10 seconds left on break","warn"); }
+    if(remain <= 0 && !state.firedEnd){ state.firedEnd=true; pattern('time-up'); banner("BREAK OVER","danger"); if(rafId){ cancelAnimationFrame(rafId); rafId=null; } }
+  }
+  function tick(force){ if(!force && rafId) return; const loop=()=>{ render(); rafId=requestAnimationFrame(loop); }; rafId=requestAnimationFrame(loop); }
+
+  function startTimer(mins){
+    const now = Date.now();
+    state.startEpochMs = now;
+    state.durationMs = Math.max(60000, Math.min(2*60*60*1000, Number(mins||10)*60*1000));
+    state.paused=false; state.pausedAccumMs=0; state.lastPauseAt=null;
+    state.firedTwoMinTen=state.firedTenSec=state.firedEnd=false;
+    ensureAudio();
+    banner(`Break started at ${toLocalTime(state.startEpochMs)} for ${Math.round(state.durationMs/60000)} min`);
+
+    const to = ($("smsTo").value||"").trim();
+    if(to){ const body = `BREAK STARTED — ${Math.round(state.durationMs/60000)} min\nStart: ${toLocalTime(state.startEpochMs)}\nEnd: ${toLocalTime(state.startEpochMs + state.durationMs)}`; openSMS(to, body); }
+    tick(true);
+  }
+  function pauseTimer(){ if(!state.startEpochMs || state.paused) return; state.paused=true; state.lastPauseAt=Date.now(); banner("Paused","warn"); }
+  function resumeTimer(){ if(!state.startEpochMs || !state.paused) return; const now=Date.now(); if(state.lastPauseAt) state.pausedAccumMs += (now - state.lastPauseAt); state.paused=false; state.lastPauseAt=null; banner("Resumed"); }
+  function resetTimer(){ state.startEpochMs=null; state.paused=false; state.pausedAccumMs=0; state.lastPauseAt=null; state.firedTwoMinTen=state.firedTenSec=state.firedEnd=false; banner("Reset","danger"); render(); }
+
+  $("start10").addEventListener("click", ()=> startTimer(10));
+  $("start15").addEventListener("click", ()=> startTimer(15));
+  $("startCustom").addEventListener("click", ()=> startTimer(Number($("customMin").value||10)));
+  $("pauseBtn").addEventListener("click", ()=> state.paused ? null : pauseTimer());
+  $("resumeBtn").addEventListener("click", ()=> state.paused ? resumeTimer() : null);
+  $("resetBtn").addEventListener("click", resetTimer);
+  $("vol").addEventListener("input", ensureAudio);
+  $("smsTest").addEventListener("click", ()=>{
+    const to = ($("smsTo").value||"").trim(); if(!to){ alert("Enter a phone number first."); return; }
+    const now = Date.now(); const body = `BREAK STARTED — test\nStart: ${toLocalTime(now)}\nEnd: ${toLocalTime(now + 10*60*1000)}`; openSMS(to, body);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
